@@ -247,12 +247,109 @@ Rules:
 - Never remove existing rules unless they directly contradict the data.
 - Keep the same formatting style as the existing files."
 
+CHANGE_REPORT="$HOME/.claude/usage-data/last-insights-changes.md"
+
 log "Launching Claude analysis in background..."
-nohup bash -c "cat '$SUMMARY' | '$CLAUDE' \
-    -p $(printf '%q' "$PROMPT") \
-    --allowedTools 'Read,Edit,Write,Glob,Grep' \
+nohup bash -c '
+LOG="'"$LOG"'"
+SUMMARY="'"$SUMMARY"'"
+CLAUDE="'"$CLAUDE"'"
+BACKUP_DIR="'"$BACKUP_DIR"'"
+BACKUP_REPO="'"$BACKUP_REPO"'"
+CHANGE_REPORT="'"$CHANGE_REPORT"'"
+PROMPT='"$(printf '%q' "$PROMPT")"'
+
+# Run Claude
+cat "$SUMMARY" | "$CLAUDE" \
+    -p "$PROMPT" \
+    --allowedTools "Read,Edit,Write,Glob,Grep" \
     --max-turns 15 \
-    >> '$LOG' 2>&1; echo '['\$(date '+%Y-%m-%d %H:%M:%S')'] Analysis complete' >> '$LOG'" \
-    >> "$LOG" 2>&1 &
+    >> "$LOG" 2>&1
+
+echo "[$(date "+%Y-%m-%d %H:%M:%S")] Analysis complete" >> "$LOG"
+
+# Generate change report by diffing tracked files against backup
+{
+    echo "# Insights Self-Improvement Report"
+    echo "**Date:** $(date "+%Y-%m-%d %H:%M")"
+    echo ""
+
+    if [ -d "$BACKUP_DIR/claude-md" ]; then
+        any_changes=false
+        for backup_file in "$BACKUP_DIR"/claude-md/*.md; do
+            [ -f "$backup_file" ] || continue
+            basename=$(basename "$backup_file")
+            # Reconstruct original path from safe name
+            original=$(echo "$basename" | sed "s|__|/|g" | sed "s|^|/|")
+            if [ -f "$original" ]; then
+                changes=$(diff "$backup_file" "$original" 2>/dev/null || true)
+                if [ -n "$changes" ]; then
+                    any_changes=true
+                    echo "## Changes to \`$(basename "$original")\`"
+                    echo "\`$original\`"
+                    echo ""
+                    echo "\`\`\`diff"
+                    echo "$changes"
+                    echo "\`\`\`"
+                    echo ""
+                fi
+            fi
+        done
+
+        if [ "$any_changes" = false ]; then
+            echo "## No changes made"
+            echo "The analysis found nothing actionable. All existing rules are validated by the data."
+            echo ""
+        fi
+    fi
+
+    if [ -d "$BACKUP_DIR/memory" ]; then
+        for backup_file in "$BACKUP_DIR"/memory/*.md; do
+            [ -f "$backup_file" ] || continue
+            basename=$(basename "$backup_file")
+            mem_dir=$(dirname "$BACKUP_DIR")/projects/*/memory 2>/dev/null
+            # Check against the configured memory dir
+            original=""
+            for candidate in '"'${INSIGHTS_MEMORY_DIR:-/dev/null}'"'"/$basename"; do
+                [ -f "$candidate" ] && original="$candidate" && break
+            done
+            if [ -n "$original" ] && [ -f "$original" ]; then
+                changes=$(diff "$backup_file" "$original" 2>/dev/null || true)
+                if [ -n "$changes" ]; then
+                    echo "## Memory changes: \`$basename\`"
+                    echo ""
+                    echo "\`\`\`diff"
+                    echo "$changes"
+                    echo "\`\`\`"
+                    echo ""
+                fi
+            fi
+        done
+    fi
+} > "$CHANGE_REPORT"
+
+echo "[$(date "+%Y-%m-%d %H:%M:%S")] Change report saved to $CHANGE_REPORT" >> "$LOG"
+
+# Push post-change snapshot to backup repo
+if [ -n "$BACKUP_REPO" ] && [ -d "$BACKUP_DIR/.git" ]; then
+    # Re-copy files to capture changes
+    for md_file in '"${CLAUDE_MD_FILES[*]}"'; do
+        if [ -f "$md_file" ]; then
+            safe_name=$(echo "$md_file" | sed "s|/|__|g" | sed "s|^__||")
+            cp "$md_file" "$BACKUP_DIR/claude-md/$safe_name"
+        fi
+    done
+    cp "$CHANGE_REPORT" "$BACKUP_DIR/last-change-report.md" 2>/dev/null || true
+    git -C "$BACKUP_DIR" add -A 2>/dev/null
+    if ! git -C "$BACKUP_DIR" diff --cached --quiet 2>/dev/null; then
+        git -C "$BACKUP_DIR" commit -m "Post-insights changes $(date "+%Y-%m-%d %H:%M")" >> "$LOG" 2>&1
+        git -C "$BACKUP_DIR" push >> "$LOG" 2>&1 && \
+            echo "[$(date "+%Y-%m-%d %H:%M:%S")] Post-change snapshot pushed to GitHub" >> "$LOG" || \
+            echo "[$(date "+%Y-%m-%d %H:%M:%S")] Post-change commit saved locally" >> "$LOG"
+    fi
+fi
+
+echo "[$(date "+%Y-%m-%d %H:%M:%S")] Done" >> "$LOG"
+' >> "$LOG" 2>&1 &
 
 log "Background analysis PID: $!"

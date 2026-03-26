@@ -95,14 +95,18 @@ The hook uses `Stop` (fires after each Claude response) with a freshness check â
 gh repo create my-claude-backup --private
 ```
 
-### 5. Run `/insights` in Claude Code
+### 5. Restart Claude Code, then run `/insights`
 
-That's it. The hook fires, backs up your config, and launches a background Claude session that reads your friction data and updates your setup.
+**Important:** Hooks are loaded at session start. After adding the hook to `settings.json`, you need to start a new Claude Code session for it to take effect. Then run `/insights` and the hook fires automatically.
 
 Check the log:
 ```bash
 tail -f ~/.claude/usage-data/insights-hook.log
 ```
+
+## What happens after `/insights`
+
+After the hook runs, a change report is saved to `~/.claude/usage-data/last-insights-changes.md` showing exactly what was modified (as a diff). A post-change snapshot is also pushed to your backup repo, so you have both before and after states on GitHub.
 
 ## What gets backed up
 
@@ -110,13 +114,14 @@ Before each self-improvement run, the hook commits a snapshot to your backup rep
 
 ```
 claude-config-backup/
-  claude-md/          # All your CLAUDE.md files
+  claude-md/          # All your CLAUDE.md files (before changes)
   memory/             # Memory files (if configured)
   settings/           # global and project settings.json
   last-insights-summary.json  # The aggregated data that triggered changes
+  last-change-report.md       # Diff of what was changed (after analysis)
 ```
 
-Each commit is timestamped, so you have full version history and can roll back any change.
+Two commits per run: a "Pre-insights backup" (before changes) and a "Post-insights changes" (after). Full version history, easy rollback with `git diff` or `git revert`.
 
 ## Configuration reference
 
