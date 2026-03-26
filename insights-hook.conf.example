@@ -1,0 +1,28 @@
+# insights-hook.conf — Configuration for the Claude Code insights hook
+# Copy this to ~/.claude/insights-hook.conf and edit to match your setup.
+
+# GitHub repo for config backups (optional, but recommended).
+# Your CLAUDE.md, memory, and settings are committed here BEFORE each
+# self-improvement run, so you can always roll back.
+# Create a private repo: gh repo create my-claude-backup --private
+INSIGHTS_BACKUP_REPO="https://github.com/YOUR_USERNAME/YOUR_BACKUP_REPO.git"
+
+# Local path where the backup repo is cloned (default: ~/.claude/config-backup)
+# INSIGHTS_BACKUP_DIR="$HOME/.claude/config-backup"
+
+# Space-separated paths to CLAUDE.md files to read and update.
+# The hook auto-detects ~/.claude/CLAUDE.md and ./CLAUDE.md if this is unset.
+# INSIGHTS_CLAUDE_MD="$HOME/.claude/CLAUDE.md $HOME/myproject/CLAUDE.md"
+
+# Path to your memory directory (optional).
+# If set, memory files are backed up and included in the analysis.
+# INSIGHTS_MEMORY_DIR="$HOME/.claude/projects/-my-project/memory"
+
+# Max API spend per run in USD (default: 1.50)
+# INSIGHTS_MAX_BUDGET="1.50"
+
+# Log file path (default: ~/.claude/usage-data/insights-hook.log)
+# INSIGHTS_LOG="$HOME/.claude/usage-data/insights-hook.log"
+
+# Path to claude binary (auto-detected if not set)
+# INSIGHTS_CLAUDE_BIN="$HOME/.local/bin/claude"
