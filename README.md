@@ -9,13 +9,13 @@ Claude Code's `/insights` command analyzes your sessions and generates a report 
 This hook closes the loop:
 
 1. You run `/insights` in Claude Code
-2. A `FileChanged` hook detects the new report
+2. A `Stop` hook detects that `report.html` was just updated
 3. The script aggregates your session facet data (structured JSON, not HTML scraping) into a summary
 4. Your current CLAUDE.md, memory, and settings are backed up to a private GitHub repo
 5. A background Claude session reads the summary and makes small, targeted updates to your CLAUDE.md and memory based on observed friction patterns
 
 ```
-/insights → report.html updated → hook fires → aggregate facets → backup to GitHub → Claude self-improves config
+/insights → report.html updated → Stop hook detects fresh report → aggregate facets → backup to GitHub → Claude self-improves config
 ```
 
 ## How it works under the hood
@@ -64,18 +64,20 @@ INSIGHTS_CLAUDE_MD="$HOME/.claude/CLAUDE.md $HOME/your-project/CLAUDE.md"
 
 ### 3. Add the hook to Claude Code settings
 
-Add this to `~/.claude/settings.json` (merge with existing hooks if you have them):
+Add this to `~/.claude/settings.json` (merge with existing hooks if you have them).
+
+The hook uses `Stop` (fires after each Claude response) with a freshness check — it only triggers if `report.html` was modified in the last 60 seconds, so it won't run on every response. A lock file prevents duplicate runs.
 
 ```json
 {
   "hooks": {
-    "FileChanged": [
+    "Stop": [
       {
-        "matcher": "report\\.html",
+        "matcher": "",
         "hooks": [
           {
             "type": "command",
-            "command": "~/bin/insights-hook.sh",
+            "command": "report=\"$HOME/.claude/usage-data/report.html\"; lock=\"/tmp/insights-hook.lock\"; [ -f \"$report\" ] && [ $(( $(date +%s) - $(stat -f %m \"$report\") )) -lt 60 ] && ! [ -f \"$lock\" ] && touch \"$lock\" && ~/bin/insights-hook.sh && rm -f \"$lock\"; exit 0",
             "timeout": 30
           }
         ]
@@ -84,6 +86,8 @@ Add this to `~/.claude/settings.json` (merge with existing hooks if you have the
   }
 }
 ```
+
+> **Note for Linux users:** Replace `stat -f %m` with `stat -c %Y` in the command above.
 
 ### 4. Create your backup repo (optional)
 
@@ -135,7 +139,7 @@ The Claude session is instructed to be conservative — only add rules for patte
 Typically under $0.50. The default budget cap is $1.50. The script reads a few files and writes small edits — it's not doing heavy generation.
 
 **Does it run every time I use Claude Code?**
-No. It only fires when `report.html` changes, which only happens when you run `/insights`. You control when it runs.
+No. The `Stop` hook checks if `report.html` was modified in the last 60 seconds. It only fires right after `/insights` generates a new report. A lock file prevents duplicate triggers. Normal usage never activates it.
 
 **Can I run it manually without `/insights`?**
 Yes: `~/bin/insights-hook.sh`. It reads whatever facet data already exists.
